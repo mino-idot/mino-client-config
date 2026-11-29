@@ -1,86 +1,47 @@
-name: Sync client config to GitFlic
+name: Publish signed configuration
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - config.json
-      - .github/workflows/sync-gitflic.yml
   workflow_dispatch:
+    inputs:
+      operation:
+        description: Stage a signed file or publish the selected staging revision
+        type: choice
+        required: true
+        default: stage
+        options:
+          - stage
+          - publish
+      signed_config:
+        description: Signed config.json contents, required only when staging
+        type: string
+        required: false
 
-permissions: {}
+permissions:
+  contents: write
 
 concurrency:
-  group: sync-gitflic-main
+  group: config-publication
   cancel-in-progress: false
 
 jobs:
-  sync:
-    if: github.ref == 'refs/heads/main'
+  configure:
+    if: github.ref == 'refs/heads/staging' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      GITFLIC_URL: https://gitflic.ru/project/client-config-feed/client-config.git
-      GITFLIC_PUSH_AUTH: ${{ secrets.GITFLIC_PUSH_AUTH }}
+      SOURCE_URL: https://github.com/${{ github.repository }}.git
+      MIRROR_URL: https://gitflic.ru/project/client-config-feed/client-config.git
+      SOURCE_PUSH_TOKEN: ${{ github.token }}
+      MIRROR_PUSH_AUTH: ${{ inputs.operation == 'publish' && secrets.GITFLIC_PUSH_AUTH || '' }}
+      GIT_TERMINAL_PROMPT: '0'
     steps:
-      - name: Verify and publish signed configuration
+      - name: Verify and process configuration
         shell: bash
         run: |
           set -euo pipefail
-          export GIT_TERMINAL_PROMPT=0
-          tmp=$(mktemp -d)
-          trap 'rm -rf "$tmp"' EXIT
-
-          # Read the latest main commit, including after an older run was queued.
-          git clone --quiet --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY.git" "$tmp/source"
-          git -C "$tmp/source" show HEAD:config.json > "$tmp/config.json"
-          python3 - "$tmp" <<'PY'
-          import base64
-          import datetime
-          import json
-          import pathlib
-          import sys
-
-          root = pathlib.Path(sys.argv[1])
-          envelope = json.loads((root / 'config.json').read_bytes())
-          payload = base64.b64decode(envelope['payload'], validate=True)
-          signature = base64.b64decode(envelope['signature'], validate=True)
-          public_key = base64.b64decode('oRNtHpVY9vrLd2zzNabRMhbpLxpvLPYRzgeq2GQ26fo=', validate=True)
-          config = json.loads(payload)
-          expires = datetime.datetime.fromisoformat(config['expiresAt'].replace('Z', '+00:00'))
-          if type(config['version']) is not int or config['version'] < 1 or expires <= datetime.datetime.now(datetime.timezone.utc):
-              raise SystemExit('Invalid version or expired configuration')
-          (root / 'pub.der').write_bytes(bytes.fromhex('302a300506032b6570032100') + public_key)
-          (root / 'payload').write_bytes(payload)
-          (root / 'signature').write_bytes(signature)
-          PY
-          openssl pkeyutl -verify -pubin -keyform DER -inkey "$tmp/pub.der" \
-            -rawin -in "$tmp/payload" -sigfile "$tmp/signature"
-
-          git clone --quiet --depth 1 --branch main "$GITFLIC_URL" "$tmp/mirror"
-          git -C "$tmp/mirror" config user.name 'Config Feed'
-          git -C "$tmp/mirror" config user.email 'config-feed@users.noreply.github.com'
-
-          push_config() {
-            : "${GITFLIC_PUSH_AUTH:?Missing project push credential}"
-            GIT_CONFIG_COUNT=2 \
-              GIT_CONFIG_KEY_0="http.$GITFLIC_URL.extraHeader" \
-              GIT_CONFIG_VALUE_0="Authorization: Basic $GITFLIC_PUSH_AUTH" \
-              GIT_CONFIG_KEY_1=http.followRedirects GIT_CONFIG_VALUE_1=false \
-              git -C "$tmp/mirror" push "$@" origin HEAD:refs/heads/main
-          }
-
-          if cmp -s "$tmp/config.json" "$tmp/mirror/config.json"; then
-            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-              git -C "$tmp/mirror" commit --quiet --allow-empty -m 'Verify publish access'
-              push_config --dry-run
-              echo 'Verified push access without changing the mirror.'
-            fi
-            echo 'The mirror already has the current file.'
-            exit 0
-          fi
-
-          cp "$tmp/config.json" "$tmp/mirror/config.json"
-          git -C "$tmp/mirror" add -- config.json
-          git -C "$tmp/mirror" commit --quiet -m 'Sync signed client configuration'
-          push_config
+          run_dir=$(mktemp -d)
+          git -C "$run_dir" init --quiet
+          git -C "$run_dir" fetch --quiet --depth 1 "$SOURCE_URL" "$GITHUB_SHA"
+          git -C "$run_dir" show FETCH_HEAD:scripts/config_feed.py > "$run_dir/config_feed.py"
+          git -C "$run_dir" show FETCH_HEAD:config.json > "$run_dir/selected.json"
+          python3 "$run_dir/config_feed.py" "$run_dir/selected.json"
