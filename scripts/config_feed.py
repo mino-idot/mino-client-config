@@ -11,8 +11,8 @@ from dataclasses import dataclass
 
 PUBLIC_KEY = base64.b64decode('oRNtHpVY9vrLd2zzNabRMhbpLxpvLPYRzgeq2GQ26fo=')
 ED25519_PUBLIC_KEY_PREFIX = bytes.fromhex('302a300506032b6570032100')
-AUTHOR_NAME = 'Config Feed'
-AUTHOR_EMAIL = 'config-feed@users.noreply.github.com'
+AUTHOR_NAME = 'mino-idot'
+AUTHOR_EMAIL = '364079692+mino-idot@users.noreply.github.com'
 
 
 @dataclass(frozen=True)

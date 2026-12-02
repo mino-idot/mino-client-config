@@ -1,0 +1,14 @@
+[Unit]
+Description=Synchronize the signed RusBoost client configuration
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /usr/local/lib/rusboost-config-mirror/sync_static_mirror.py /opt/rusboost-tls-target/public/application/client-config.signed.json
+TimeoutStartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/rusboost-tls-target/public/application
