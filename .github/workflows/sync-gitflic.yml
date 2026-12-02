@@ -4,12 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Stage a signed file or publish it to GitHub, GitFlic and SourceCraft
+        description: Stage, verify mirror access, or publish a signed configuration
         type: choice
         required: true
         default: stage
         options:
           - stage
+          - verify
           - publish
       signed_config:
         description: Signed config.json contents, required only when staging
@@ -33,8 +34,8 @@ jobs:
       GITFLIC_URL: https://gitflic.ru/project/client-config-feed/client-config.git
       SOURCECRAFT_URL: https://git.sourcecraft.dev/rusboost/client-config.git
       SOURCE_PUSH_TOKEN: ${{ github.token }}
-      GITFLIC_PUSH_AUTH: ${{ inputs.operation == 'publish' && secrets.GITFLIC_PUSH_AUTH || '' }}
-      SOURCECRAFT_PUSH_AUTH: ${{ inputs.operation == 'publish' && secrets.SOURCECRAFT_PUSH_AUTH || '' }}
+      GITFLIC_PUSH_AUTH: ${{ inputs.operation != 'stage' && secrets.GITFLIC_PUSH_AUTH || '' }}
+      SOURCECRAFT_TOKEN: ${{ inputs.operation != 'stage' && secrets.SOURCECRAFT_TOKEN || '' }}
       GIT_TERMINAL_PROMPT: '0'
     steps:
       - name: Verify and process configuration

@@ -117,22 +117,46 @@ def main():
                 print(f'Signed version {candidate.version} is already staged.')
             return
 
-        if operation != 'publish':
-            raise ValueError('Choose stage or publish.')
-        candidate = verify(pathlib.Path(sys.argv[1]).read_bytes(), directory)
+        if operation not in ('verify', 'publish'):
+            raise ValueError('Choose stage, verify or publish.')
+        selected = published / 'config.json' if operation == 'verify' else pathlib.Path(sys.argv[1])
+        candidate = verify(selected.read_bytes(), directory)
         check_version(candidate, published, directory)
+        sourcecraft_token = os.environ['SOURCECRAFT_TOKEN']
+        sourcecraft_auth = ''
+        if sourcecraft_token:
+            sourcecraft_auth = base64.b64encode(f'git:{sourcecraft_token}'.encode()).decode()
+            print(f'::add-mask::{sourcecraft_auth}', flush=True)
         targets = (
             ('GitFlic', os.environ['GITFLIC_URL'], os.environ['GITFLIC_PUSH_AUTH']),
-            ('SourceCraft', os.environ['SOURCECRAFT_URL'], os.environ['SOURCECRAFT_PUSH_AUTH']),
+            ('SourceCraft', os.environ['SOURCECRAFT_URL'], sourcecraft_auth),
         )
         changed_mirrors = []
         for name, url, auth in targets:
             mirror = clone(url, 'main', directory / name)
+            if operation == 'verify':
+                if not auth:
+                    raise ValueError(f'{name} push credential is missing.')
+                current = verify((mirror / 'config.json').read_bytes(), directory)
+                if current.payload != candidate.payload:
+                    raise ValueError(f'{name} differs from the current signed GitHub configuration.')
+                subprocess.run(
+                    ['git', '-C', mirror, '-c', f'user.name={AUTHOR_NAME}', '-c',
+                     f'user.email={AUTHOR_EMAIL}', 'commit', '--quiet', '--allow-empty',
+                     '-m', 'Check configuration mirror access'],
+                    check=True,
+                )
+                push(mirror, url, 'main', auth, dry_run=True)
+                print(f'{name}: signed version {current.version} and push access verified.')
+                continue
             check_version(candidate, mirror, directory)
             if commit_config(mirror, candidate, 'Sync signed configuration'):
                 if not auth:
                     raise ValueError(f'{name} push credential is missing.')
                 changed_mirrors.append((mirror, url, auth))
+
+        if operation == 'verify':
+            return
 
         for mirror, url, auth in changed_mirrors:
             push(mirror, url, 'main', auth, dry_run=True)
