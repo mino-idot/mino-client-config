@@ -121,19 +121,27 @@ def main():
             raise ValueError('Choose stage or publish.')
         candidate = verify(pathlib.Path(sys.argv[1]).read_bytes(), directory)
         check_version(candidate, published, directory)
-        mirror_url = os.environ['MIRROR_URL']
-        mirror_auth = os.environ['MIRROR_PUSH_AUTH']
-        mirror = clone(mirror_url, 'main', directory / 'mirror')
-        check_version(candidate, mirror, directory)
-        source_changed = commit_config(published, candidate, 'Publish signed configuration')
-        mirror_changed = commit_config(mirror, candidate, 'Sync signed configuration')
-        if mirror_changed:
-            push(mirror, mirror_url, 'main', mirror_auth, dry_run=True)
-        if source_changed:
+        targets = (
+            ('GitFlic', os.environ['GITFLIC_URL'], os.environ['GITFLIC_PUSH_AUTH']),
+            ('SourceCraft', os.environ['SOURCECRAFT_URL'], os.environ['SOURCECRAFT_PUSH_AUTH']),
+        )
+        changed_mirrors = []
+        for name, url, auth in targets:
+            mirror = clone(url, 'main', directory / name)
+            check_version(candidate, mirror, directory)
+            if commit_config(mirror, candidate, 'Sync signed configuration'):
+                if not auth:
+                    raise ValueError(f'{name} push credential is missing.')
+                changed_mirrors.append((mirror, url, auth))
+
+        for mirror, url, auth in changed_mirrors:
+            push(mirror, url, 'main', auth, dry_run=True)
+        if commit_config(published, candidate, 'Publish signed configuration'):
             push(published, source_url, 'main', source_auth)
-        if mirror_changed:
-            push(mirror, mirror_url, 'main', mirror_auth)
-        print(f'Signed version {candidate.version} is current on both destinations.')
+        for mirror, url, auth in changed_mirrors:
+            push(mirror, url, 'main', auth)
+            print(f'{mirror.name} synchronized signed version {candidate.version}.')
+        print(f'Signed version {candidate.version} is current on GitHub, GitFlic and SourceCraft.')
 
 
 if __name__ == '__main__':

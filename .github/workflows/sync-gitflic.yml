@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Stage a signed file or publish the selected staging revision
+        description: Stage a signed file or publish it to GitHub, GitFlic and SourceCraft
         type: choice
         required: true
         default: stage
@@ -30,9 +30,11 @@ jobs:
     timeout-minutes: 5
     env:
       SOURCE_URL: https://github.com/${{ github.repository }}.git
-      MIRROR_URL: https://gitflic.ru/project/client-config-feed/client-config.git
+      GITFLIC_URL: https://gitflic.ru/project/client-config-feed/client-config.git
+      SOURCECRAFT_URL: https://git.sourcecraft.dev/rusboost/client-config.git
       SOURCE_PUSH_TOKEN: ${{ github.token }}
-      MIRROR_PUSH_AUTH: ${{ inputs.operation == 'publish' && secrets.GITFLIC_PUSH_AUTH || '' }}
+      GITFLIC_PUSH_AUTH: ${{ inputs.operation == 'publish' && secrets.GITFLIC_PUSH_AUTH || '' }}
+      SOURCECRAFT_PUSH_AUTH: ${{ inputs.operation == 'publish' && secrets.SOURCECRAFT_PUSH_AUTH || '' }}
       GIT_TERMINAL_PROMPT: '0'
     steps:
       - name: Verify and process configuration
