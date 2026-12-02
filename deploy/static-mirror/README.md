@@ -1,13 +1,10 @@
-# 静态配置镜像
+# 签名配置托管
 
-德国和波兰通过 systemd 定时读取 GitHub `mino-idot/mino-client-config`
-的 `main/config.json`，并从各自的 `/application/client-config.signed.json` 提供文件。
-同步前验证 Ed25519 签名、有效期及版本号。下载或验证失败时保留上一份已验证文件。
+GitHub 的 `main/config.json` 是已发布的签名配置。仓库所有者批准发布后，
+GitHub Actions 中的 `Publish signed configuration` 会同步到 GitFlic。
+只提交到 `staging` 的配置留在暂存分支。
 
-将 `scripts/config_feed.py` 和 `scripts/sync_static_mirror.py` 安装到
-`/usr/local/lib/rusboost-config-mirror/`，将此目录下的 `.service` 和 `.timer` 安装到
-`/etc/systemd/system/`。用 `systemd-analyze verify` 检查文件，再执行
-`systemctl daemon-reload` 和 `systemctl enable --now rusboost-config-mirror.timer`。
-
-GitFlic 由 GitHub Actions 中的 `Publish signed configuration` 在批准发布后同步。
-镜像只读取已发布的 `main`，所以仅暂存到 `staging` 的配置不会上线。
+德国和波兰的定时同步已停用，既有静态文件仍通过
+`/application/client-config.signed.json` 提供给旧版本客户端。
+`sync_static_mirror.py` 会验证 Ed25519 签名、有效期和版本号，适用于可运行
+Python 和 OpenSSL 的主机。
