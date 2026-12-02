@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -94,7 +95,7 @@ def push(repo, url, branch, auth, *, dry_run=False):
 def main():
     event = json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text())
     inputs = event['inputs']
-    operation = inputs['operation']
+    operation = os.environ.get('CONFIG_OPERATION') or inputs['operation']
     source_url = os.environ['SOURCE_URL']
     source_auth = base64.b64encode(f'x-access-token:{os.environ["SOURCE_PUSH_TOKEN"]}'.encode()).decode()
     print(f'::add-mask::{source_auth}', flush=True)
@@ -110,7 +111,14 @@ def main():
             candidate = verify((json.dumps(envelope, indent=2) + '\n').encode(), directory)
             check_version(candidate, published, directory)
             staging = clone(source_url, 'staging', directory / 'staging')
-            if commit_config(staging, candidate, 'Stage signed configuration'):
+            check_version(candidate, staging, directory)
+            message = 'Stage signed configuration'
+            source_commit = inputs.get('source_commit')
+            if source_commit is not None:
+                if not re.fullmatch('[0-9a-f]{40}', source_commit):
+                    raise ValueError('Expected an initial configuration commit SHA.')
+                message += f'\n\nInitial-config-commit: {source_commit}'
+            if commit_config(staging, candidate, message):
                 push(staging, source_url, 'staging', source_auth)
                 print(f'Staged signed version {candidate.version}.')
             else:

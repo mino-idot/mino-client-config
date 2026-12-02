@@ -1,0 +1,49 @@
+name: Stage configuration from the initial repository
+run-name: Stage initial configuration ${{ inputs.dispatch_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: Initial repository commit SHA
+        type: string
+        required: true
+      dispatch_id:
+        description: Initial repository workflow run and attempt
+        type: string
+        required: true
+      signed_config:
+        description: Signed configuration envelope
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: config-publication
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: >-
+      github.ref == 'refs/heads/staging' &&
+      github.actor == 'mino-config-staging-dispatch[bot]' &&
+      github.triggering_actor == github.actor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CONFIG_OPERATION: stage
+      SOURCE_URL: https://github.com/mino-idot/mino-client-config.git
+      SOURCE_PUSH_TOKEN: ${{ github.token }}
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - name: Verify and write the staging branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_dir=$(mktemp -d)
+          git -C "$run_dir" init --quiet
+          git -C "$run_dir" fetch --quiet --depth 1 "$SOURCE_URL" "$GITHUB_SHA"
+          git -C "$run_dir" show FETCH_HEAD:scripts/config_feed.py > "$run_dir/config_feed.py"
+          python3 "$run_dir/config_feed.py"
